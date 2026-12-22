@@ -1,0 +1,74 @@
+{
+  "expo": {
+    "name": "DockKey",
+    "slug": "dockkey",
+    "scheme": "dockkey",
+    "version": "4.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "DockKey membutuhkan akses galeri untuk memilih gambar yang akan dihapus latarnya.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "DockKey membutuhkan akses galeri untuk menyimpan hasil unduhan.",
+          "savePhotosPermission": "DockKey membutuhkan izin untuk menyimpan video dan audio ke galeri.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 28,
+            "targetSdkVersion": 35,
+            "compileSdkVersion": 36,
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "enablePngCrunchInReleaseBuilds": true,
+            "useLegacyPackaging": true
+          }
+        }
+      ],
+      "./plugins/with-android-optimizations",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 176,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFF8EC"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "android": {
+      "package": "com.dockkey.app",
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#4E0D16"
+      },
+      "versionCode": 31
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "0662f904-e313-48a1-968d-75732f61bbca"
+      }
+    },
+    "owner": "rillku-development"
+  }
+}

@@ -1,0 +1,23 @@
+node_modules/
+.expo/
+.vercel/
+dist/
+build/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.turbo/
+*.keystore
+*.jks
+*.p8
+*.p12
+*.mobileprovision
+# Kredensial dan konfigurasi lokal yang tidak boleh masuk repository
+google-services.json
+GoogleService-Info.plist
+*serviceAccount*.json
+*service-account*.json
+.antislop-pixel/

@@ -1,0 +1,8 @@
+// Entry point untuk Vercel Functions. Seluruh logika ada di src/.
+import { createApp } from "../src/app.js";
+
+const app = createApp();
+
+export default function handler(req, res) {
+  return app(req, res);
+}

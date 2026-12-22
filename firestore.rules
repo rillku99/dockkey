@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Kebijakan umum: semua akses ditolak kecuali aturan eksplisit di bawah.
+    // Backend memakai Firebase Admin SDK yang melewati Security Rules,
+    // sehingga seluruh penulisan kuota, usage, paket, dan profil hanya
+    // dapat dilakukan oleh server terautentikasi.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Pengguna hanya boleh membaca profil dan pengaturan miliknya sendiri.
+    // Penulisan tetap ditolak: perubahan harus lewat REST API terautentikasi.
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    match /user_settings/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // Kuota, pemakaian, idempotensi, dan konfigurasi sistem: akses klien ditolak total.
+    match /daily_quotas/{docId} {
+      allow read, write: if false;
+    }
+
+    match /usage_logs/{logId} {
+      allow read, write: if false;
+    }
+
+    match /idempotency_keys/{keyId} {
+      allow read, write: if false;
+    }
+
+    match /system_config/{docId} {
+      allow read, write: if false;
+    }
+  }
+}

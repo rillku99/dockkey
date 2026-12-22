@@ -1,0 +1,23 @@
+{
+  "name": "dockkey",
+  "private": true,
+  "version": "4.0.0",
+  "description": "DockKey multi-tools platform (Firebase Edition)",
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=26.0.0 <27.0.0"
+  },
+  "scripts": {
+    "dev:api": "npm run dev --workspace @dockkey/api",
+    "dev:mobile": "npm run start --workspace @dockkey/mobile",
+    "android": "npm run android --workspace @dockkey/mobile",
+    "test": "npm run test --workspace @dockkey/api",
+    "typecheck": "npm run typecheck --workspace @dockkey/mobile",
+    "build:api": "npm run build --workspace @dockkey/api",
+    "build:apk:preview": "npm run build:preview --workspace @dockkey/mobile",
+    "build:apk:production": "npm run build:production --workspace @dockkey/mobile",
+    "check": "npm run test && npm run typecheck"
+  }
+}
