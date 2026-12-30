@@ -4,7 +4,9 @@ import { getFirebaseServices } from "./firebase/admin.js";
 import { createAuthMiddleware } from "./middleware/auth.js";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import { corsMiddleware, securityHeaders } from "./middleware/security.js";
-import { createRateLimiter } from "./middleware/rate-limit.js";
+import {
+  createFirestoreRateLimitStore, createMemoryRateLimitStore, createRateLimiter
+} from "./middleware/rate-limit.js";
 import { requestTimeout, withTimeout } from "./middleware/timeout.js";
 import { getQuotaPolicies } from "./quota/policies.js";
 import { createQuotaEngine } from "./quota/engine.js";
@@ -36,6 +38,7 @@ function lazy(target) {
 export function createApp({ config = loadConfig(), overrides = {} } = {}) {
   const app = express();
   app.disable("x-powered-by");
+  app.set("trust proxy", config.trustProxy ?? false);
 
   const resolveFirebase = overrides.firebase ?? (() => getFirebaseServices(config));
   const db = overrides.db ?? lazy(() => resolveFirebase().db);
@@ -67,12 +70,22 @@ export function createApp({ config = loadConfig(), overrides = {} } = {}) {
     remove_bg: createRemoveBgProvider(config),
     am_tiktok_preset: createAmTiktokPresetProvider(config, resolveMedia)
   };
-  const runTool = overrides.runTool ?? createToolService({ quotaEngine, providers, withTimeout });
+  const runTool = overrides.runTool ?? createToolService({
+    quotaEngine,
+    providers,
+    withTimeout,
+    maxTimeoutMs: config.requestTimeoutMs
+  });
 
   const requireAuth = createAuthMiddleware({ verifyIdToken });
+  const rateLimitStore = config.rateLimitStore === "firestore"
+    ? createFirestoreRateLimitStore({ db, FieldValue })
+    : createMemoryRateLimitStore();
   const rateLimit = createRateLimiter({
     windowSeconds: config.rateLimitWindowSeconds,
-    maxRequests: config.rateLimitMaxRequests
+    maxRequests: config.rateLimitMaxRequests,
+    store: rateLimitStore,
+    fallbackStore: config.rateLimitStore === "firestore" ? createMemoryRateLimitStore() : undefined
   });
 
   const authController = createAuthController({ verifyIdToken, revokeRefreshTokens, userService, quotaEngine });

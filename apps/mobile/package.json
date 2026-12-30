@@ -8,7 +8,8 @@
     "android": "expo start --android",
     "typecheck": "tsc --noEmit",
     "build:preview": "eas build --platform android --profile preview",
-    "build:production": "eas build --platform android --profile production"
+    "build:production": "eas build --platform android --profile production",
+    "postinstall": "node scripts/patch-lightningcss.js"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
@@ -17,8 +18,10 @@
     "@react-native-google-signin/google-signin": "17.0.0",
     "expo": "~56.0.24",
     "expo-build-properties": "~56.0.27",
+    "expo-constants": "~56.0.27",
     "expo-file-system": "~56.0.11",
     "expo-image-picker": "~56.0.25",
+    "expo-linking": "~56.0.19",
     "expo-media-library": "~56.0.11",
     "expo-router": "~56.2.22",
     "expo-secure-store": "~56.0.4",
@@ -29,14 +32,18 @@
     "nativewind": "4.2.7",
     "react": "19.2.3",
     "react-native": "0.85.3",
+    "react-native-reanimated": "4.3.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
     "react-native-svg": "15.15.4",
-    "zustand": "^5.0.0"
+    "react-native-worklets": "0.8.3",
+    "zustand": "^5.0.0",
+    "lightningcss": "1.27.0"
   },
   "devDependencies": {
     "@types/react": "~19.2.0",
     "babel-preset-expo": "~56.0.0",
+    "react-refresh": "0.19.0",
     "tailwindcss": "^3.4.17",
     "typescript": "~6.0.3"
   }

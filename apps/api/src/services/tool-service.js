@@ -20,18 +20,15 @@ export function resolveRequestId(req) {
   return candidate;
 }
 
-/** Ringkasan tanpa data biner disimpan pada dokumen idempotensi. */
+/** Hasil JSON kecil disimpan utuh agar permintaan ulang mengembalikan kontrak data yang sama. */
 function resultSummary(toolId, result) {
   // Hasil remove_bg memuat data biner gambar, jadi tidak disimpan di idempotency.
   // Permintaan duplikat mengembalikan 409 agar klien membuat requestId baru.
   if (toolId === "remove_bg") return null;
-  if (toolId === "media_downloader") return { provider: result?.provider ?? null, platform: result?.platform ?? null };
-  if (toolId === "alight_motion") return { status: result?.status ?? null, success: result?.success ?? true };
-  if (toolId === "am_tiktok_preset") return { found: result?.found ?? false, count: result?.links?.length ?? 0 };
-  return null;
+  return result ?? null;
 }
 
-export function createToolService({ quotaEngine, providers, withTimeout }) {
+export function createToolService({ quotaEngine, providers, withTimeout, maxTimeoutMs }) {
   return async function runTool({ uid, plan, toolId, requestId, input, now = new Date() }) {
     if (!TOOL_IDS.includes(toolId)) {
       throw new AppError(400, "UNKNOWN_TOOL", "Alat tidak dikenali.");
@@ -53,7 +50,11 @@ export function createToolService({ quotaEngine, providers, withTimeout }) {
     }
 
     try {
-      const result = await withTimeout(provider(input), TOOL_TIMEOUT_MS[toolId] ?? 120000);
+      const toolTimeoutMs = Math.min(
+        TOOL_TIMEOUT_MS[toolId] ?? 120000,
+        Number.isFinite(maxTimeoutMs) ? maxTimeoutMs : Number.MAX_SAFE_INTEGER
+      );
+      const result = await withTimeout(provider(input), toolTimeoutMs);
       await quotaEngine.commit({ uid, toolId, requestId, result: resultSummary(toolId, result) });
       const quota = await quotaEngine.getSnapshot(uid, plan, now);
       return { data: result, meta: { quota } };

@@ -123,6 +123,53 @@ test("kuota terpisah saat melewati tengah malam WIB", async () => {
   assert.ok(db.docs.has(`daily_quotas/${quotaDocId("uid-1", "2026-12-21")}`));
 });
 
+test("requestId tidak dapat dipakai ulang untuk alat berbeda", async () => {
+  const { engine } = setup();
+  await engine.reserve({
+    uid: "uid-1", plan: "free", toolId: "remove_bg", requestId: "req-conflict-01", now: FIXED_NOW
+  });
+  await engine.commit({
+    uid: "uid-1", toolId: "remove_bg", requestId: "req-conflict-01", result: { ok: true }
+  });
+
+  await assert.rejects(
+    engine.reserve({
+      uid: "uid-1", plan: "free", toolId: "media_downloader", requestId: "req-conflict-01", now: FIXED_NOW
+    }),
+    (error) => error.code === "IDEMPOTENCY_CONFLICT"
+  );
+});
+
+test("reservasi pending yang macet dipulihkan setelah TTL", async () => {
+  const { engine } = setup();
+  await engine.reserve({
+    uid: "uid-1", plan: "free", toolId: "alight_motion", requestId: "req-stale-0001", now: FIXED_NOW
+  });
+
+  const withinTtl = new Date(FIXED_NOW.getTime() + 60 * 1000);
+  await assert.rejects(
+    engine.reserve({
+      uid: "uid-1", plan: "free", toolId: "alight_motion", requestId: "req-stale-0001", now: withinTtl
+    }),
+    (error) => error.code === "REQUEST_IN_PROGRESS"
+  );
+
+  const afterTtl = new Date(FIXED_NOW.getTime() + 11 * 60 * 1000);
+  const recovered = await engine.reserve({
+    uid: "uid-1", plan: "free", toolId: "alight_motion", requestId: "req-stale-0001", now: afterTtl
+  });
+  assert.equal(recovered.duplicate, false);
+  assert.equal(recovered.view.tools.alight_motion.used, 1);
+  assert.equal(recovered.view.tools.alight_motion.remaining, 2);
+
+  await engine.commit({
+    uid: "uid-1", toolId: "alight_motion", requestId: "req-stale-0001", result: { ok: true }
+  });
+  const logs = await engine.getUsageLogs("uid-1");
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].status, "success");
+});
+
 test("commit menulis usage log dengan usageAmount 1", async () => {
   const { engine } = setup();
   await engine.reserve({

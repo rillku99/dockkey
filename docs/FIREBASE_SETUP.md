@@ -15,17 +15,19 @@
 
 Google Sign-In native mencocokkan **package name + SHA-1** sertifikat penanda tangan APK.
 
-1. Ambil SHA-1 sertifikat rilis:
+1. Ambil SHA-1 dan SHA-256 sertifikat rilis:
    ```bash
    keytool -list -v -keystore path/to/release.keystore -alias <alias>
    ```
 2. Di Google Cloud Console > **APIs & Services > Credentials**, buat OAuth Client ID tipe **Android**:
    - Package name: `com.dockkey.app`
    - SHA-1: nilai dari langkah 1.
+   - SHA-256 juga dapat didaftarkan untuk verifikasi tambahan.
 3. Buat OAuth Client ID tipe **Web application**. Salin **Client ID**-nya ke `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` di aplikasi mobile. Google Sign-In SDK memakai ID ini sebagai audience `idToken` yang ditukar ke Firebase Auth.
 4. Pastikan OAuth consent screen sudah dikonfigurasi dan Google auth library aktif.
 
 Tanpa langkah ini, tombol Google akan gagal dengan `DEVELOPER_ERROR` / code `10` pada perangkat.
+Verifikasi runtime Google Sign-In pada perangkat fisik berstatus **BLOCKED** sampai `google-services.json` dan OAuth Android Client ID tersedia.
 
 ## 3. Firebase Admin SDK (server saja)
 
@@ -49,6 +51,8 @@ firebase deploy --only firestore:indexes --project <PROJECT_ID>
 File: `firestore.rules` dan `firestore.indexes.json`.
 
 Aturan menolak semua penulisan dari klien. Backend memakai Admin SDK yang melewati aturan, sehingga keamanan data bergantung pada verifikasi ID token di `src/middleware/auth.js` dan kerahasiaan kredensial server.
+
+Aktifkan kebijakan TTL Firestore pada field `expireAt` untuk collection group `rate_limits` (Firebase Console > Firestore Database > TTL policies) agar dokumen rate limit kedaluwarsa otomatis. Tanpa TTL, pembatasan tetap berfungsi karena ID dokumen memuat `windowStart`, tetapi koleksi akan menumpuk.
 
 ## 5. Konfigurasi kuota terpusat (opsional)
 
@@ -77,3 +81,7 @@ Jika dokumen belum ada, backend memakai nilai default yang sama dari `src/quota/
 4. Periksa di Firestore: dokumen `users/{uid}`, `user_settings/{uid}`, dan `daily_quotas/{uid}_{YYYY-MM-DD}` terbentuk dengan UID dari Firebase.
 5. Uji `POST /api/auth/me` dengan token tidak valid dan kedaluwarsa (harus 401).
 6. Cabut sesi lewat **Keluar**, lalu coba pakai token lama (harus 401 `SESSION_EXPIRED`).
+
+Status verifikasi:
+- **VERIFIED**: `npm test`, `npm run typecheck`, `npm run build:api`, `npx expo export --platform android --no-bytecode`.
+- **BLOCKED**: verifikasi Google Sign-In perangkat nyata, Firestore live, dan EAS production build sampai kredensial eksternal diisi pemilik.

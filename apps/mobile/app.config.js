@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { expo } = require("./app.json");
+const appJson = require("./app.json");
 
 /**
  * Firebase Auth native membutuhkan google-services.json (di-gitignore).
@@ -11,13 +11,14 @@ module.exports = () => {
   const isPreview = process.env.APP_VARIANT === "preview";
   const googleServicesPath = path.join(__dirname, "google-services.json");
   const hasGoogleServices = fs.existsSync(googleServicesPath);
+  const expo = appJson.expo;
   const plugins = [...(expo.plugins ?? [])];
 
   if (hasGoogleServices) {
     plugins.push("@react-native-firebase/app", "@react-native-firebase/auth");
   } else if (process.env.DOCKKEY_REQUIRE_FIREBASE === "1") {
     throw new Error(
-      "DOCKKEY_REQUIRE_FIREBASE=1 tetapi apps/mobile/google-services.json tidak ada.Unduh dari Firebase Console (Android com.dockkey.app)."
+      "DOCKKEY_REQUIRE_FIREBASE=1 tetapi apps/mobile/google-services.json tidak ada. Unduh dari Firebase Console (Android com.dockkey.app)."
     );
   }
 

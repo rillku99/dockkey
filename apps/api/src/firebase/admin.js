@@ -31,7 +31,18 @@ function credentialFromConfig(config) {
 /** Inisialisasi Admin SDK hanya di server. Gagal tertutup bila kredensial absen. */
 export function initFirebase(config) {
   if (initialized) return;
-  const credential = credentialFromConfig(config);
+  let credential;
+  try {
+    credential = credentialFromConfig(config);
+  } catch (error) {
+    initError = new AppError(
+      503,
+      "FIREBASE_NOT_CONFIGURED",
+      "Firebase Admin belum dikonfigurasi dengan benar di server."
+    );
+    console.error(`[firebase] konfigurasi gagal: ${error?.message ?? "unknown"}`);
+    throw initError;
+  }
   if (!credential) {
     initError = new AppError(
       503,
@@ -49,9 +60,13 @@ export function initFirebase(config) {
     }
     initialized = true;
   } catch (error) {
-    initError = error;
+    initError = new AppError(
+      503,
+      "FIREBASE_NOT_CONFIGURED",
+      "Firebase Admin tidak dapat diinisialisasi."
+    );
     console.error(`[firebase] inisialisasi gagal: ${error?.message ?? "unknown"}`);
-    throw new AppError(503, "FIREBASE_NOT_CONFIGURED", "Firebase Admin tidak dapat diinisialisasi.");
+    throw initError;
   }
 }
 

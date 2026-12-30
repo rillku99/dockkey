@@ -24,6 +24,21 @@ function parseOrigins(value) {
     .filter(Boolean);
 }
 
+function parseTrustProxy(value, isProduction) {
+  const raw = String(value ?? "").trim().toLowerCase();
+  if (!raw) return isProduction ? 1 : false;
+  if (raw === "true") return true;
+  if (raw === "false" || raw === "0") return false;
+  const hops = Number(raw);
+  return Number.isInteger(hops) && hops >= 1 && hops <= 10 ? hops : (isProduction ? 1 : false);
+}
+
+function parseRateLimitStore(value, isProduction) {
+  const raw = String(value ?? "").trim().toLowerCase();
+  if (raw === "memory" || raw === "firestore") return raw;
+  return isProduction ? "firestore" : "memory";
+}
+
 /**
  * Konfigurasi dibaca sekali saat start. Semua kredensial berasal dari environment,
  * tidak pernah dari source code atau request klien.
@@ -35,9 +50,11 @@ export function loadConfig(env = process.env) {
     port: intEnv(env.PORT, 3000, 1, 65535),
     allowedOrigins: parseOrigins(env.DOCKKEY_ALLOWED_ORIGINS),
     maxBodyBytes: intEnv(env.API_MAX_BODY_BYTES, 5 * 1024 * 1024, 1024, 20 * 1024 * 1024),
-    requestTimeoutMs: intEnv(env.API_REQUEST_TIMEOUT_MS, 120000, 5000, 300000),
+    requestTimeoutMs: intEnv(env.API_REQUEST_TIMEOUT_MS, 240000, 5000, 300000),
     rateLimitWindowSeconds: intEnv(env.RATE_LIMIT_WINDOW_SECONDS, 60, 1, 3600),
     rateLimitMaxRequests: intEnv(env.RATE_LIMIT_MAX_REQUESTS, 60, 1, 1000),
+    rateLimitStore: parseRateLimitStore(env.RATE_LIMIT_STORE, isProduction),
+    trustProxy: parseTrustProxy(env.DOCKKEY_TRUST_PROXY, isProduction),
     quotaTimezone: QUOTA_TIMEZONE,
     defaultPlan: DEFAULT_PLAN,
     defaultQuotas: DEFAULT_QUOTAS,

@@ -25,6 +25,14 @@ function buildToolsMap(policies) {
   return tools;
 }
 
+const DEFAULT_PENDING_TTL_MS = 10 * 60 * 1000;
+
+function timestampMs(value) {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  const date = value?.toDate?.();
+  return date instanceof Date && Number.isFinite(date.getTime()) ? date.getTime() : null;
+}
+
 function buildQuotaDoc(uid, date, plan, policies, FieldValue) {
   return {
     userId: uid,
@@ -62,10 +70,13 @@ export function quotaView(doc, now = new Date()) {
  * Semua pengecekan, pemesanan (reserve),-idempotensi, komit, dan refund
  * dijalankan di server; klien tidak pernah dapat mengubah angka kuota.
  */
-export function createQuotaEngine({ db, FieldValue, getPolicies }) {
+export function createQuotaEngine({ db, FieldValue, getPolicies, pendingTtlMs = DEFAULT_PENDING_TTL_MS }) {
   const quotaRef = (uid, date) => db.collection("daily_quotas").doc(quotaDocId(uid, date));
   const idemRef = (uid, requestId) => db.collection("idempotency_keys").doc(`${uid}_${requestId}`);
   const usageRef = () => db.collection("usage_logs").doc();
+  const pendingTtl = Number.isFinite(pendingTtlMs) && pendingTtlMs > 0
+    ? pendingTtlMs
+    : DEFAULT_PENDING_TTL_MS;
 
   async function getPoliciesSafe() {
     return getPolicies(db);
@@ -103,6 +114,7 @@ export function createQuotaEngine({ db, FieldValue, getPolicies }) {
    */
   async function reserve({ uid, plan, toolId, requestId, now = new Date() }) {
     const date = jakartaDateString(now);
+    const nowMs = now.getTime();
     const policies = await getPoliciesSafe();
     const qRef = quotaRef(uid, date);
     const iRef = idemRef(uid, requestId);
@@ -110,6 +122,7 @@ export function createQuotaEngine({ db, FieldValue, getPolicies }) {
 
     return db.runTransaction(async (tx) => {
       const [qSnap, iSnap] = await Promise.all([tx.get(qRef), tx.get(iRef)]);
+      let staleIdem = null;
 
       if (iSnap.exists) {
         const idem = iSnap.data();
@@ -119,10 +132,54 @@ export function createQuotaEngine({ db, FieldValue, getPolicies }) {
         if (idem.status === "completed") {
           return { duplicate: true, result: idem.result ?? null, view: quotaView(qSnap.data(), now) };
         }
-        throw new AppError(409, "REQUEST_IN_PROGRESS", "Permintaan ini masih diproses. Tunggu sebentar lalu coba lagi.");
+        const createdMs = timestampMs(idem.createdAtMs) ?? timestampMs(idem.createdAt);
+        const isStale = createdMs === null || nowMs - createdMs >= pendingTtl;
+        if (!isStale) {
+          throw new AppError(409, "REQUEST_IN_PROGRESS", "Permintaan ini masih diproses. Tunggu sebentar lalu coba lagi.");
+        }
+        staleIdem = idem;
       }
 
-      const existing = qSnap.exists ? qSnap.data() : null;
+      let existing = qSnap.exists ? qSnap.data() : null;
+      if (staleIdem) {
+        const staleDate = staleIdem.quotaDate || date;
+        if (staleDate === date) {
+          const staleEntry = existing?.date === date ? existing.tools?.[staleIdem.toolId] : null;
+          if (staleEntry) {
+            const fixedUsed = Math.max(0, staleEntry.used - 1);
+            existing = {
+              ...existing,
+              tools: {
+                ...existing.tools,
+                [staleIdem.toolId]: {
+                  ...staleEntry,
+                  used: fixedUsed,
+                  remaining: Math.max(0, staleEntry.limit - fixedUsed)
+                }
+              }
+            };
+          }
+        } else {
+          const oldRef = quotaRef(uid, staleDate);
+          const oldSnap = await tx.get(oldRef);
+          const oldEntry = oldSnap.exists ? oldSnap.data().tools?.[staleIdem.toolId] : null;
+          if (oldSnap.exists && oldEntry) {
+            const used = Math.max(0, oldEntry.used - 1);
+            tx.set(oldRef, {
+              tools: {
+                ...(oldSnap.data().tools ?? {}),
+                [staleIdem.toolId]: {
+                  ...oldEntry,
+                  used,
+                  remaining: Math.max(0, oldEntry.limit - used)
+                }
+              },
+              updatedAt: FieldValue.serverTimestamp()
+            }, { merge: true });
+          }
+        }
+      }
+
       const needsInit = !existing || existing.date !== date || existing.plan !== plan;
       const tools = needsInit ? buildToolsMap(policies) : { ...(existing.tools ?? {}) };
       for (const [id, spec] of Object.entries(policies.tools)) {
@@ -161,7 +218,9 @@ export function createQuotaEngine({ db, FieldValue, getPolicies }) {
         requestId,
         status: "pending",
         quotaDate: date,
-        createdAt: FieldValue.serverTimestamp()
+        createdAt: FieldValue.serverTimestamp(),
+        createdAtMs: nowMs,
+        expiresAtMs: nowMs + pendingTtl
       });
 
       return {
@@ -180,6 +239,9 @@ export function createQuotaEngine({ db, FieldValue, getPolicies }) {
         throw new AppError(409, "RESERVATION_MISSING", "Pemesanan kuota tidak ditemukan.");
       }
       const idem = iSnap.data();
+      if (idem.userId !== uid || idem.toolId !== toolId) {
+        throw new AppError(409, "IDEMPOTENCY_CONFLICT", "Request ID sudah dipakai untuk operasi lain.");
+      }
       if (idem.status === "completed") return { duplicate: true, result: idem.result ?? null };
       if (idem.status !== "pending") {
         throw new AppError(409, "RESERVATION_INVALID", "Status pemesanan tidak valid.");
@@ -212,6 +274,7 @@ export function createQuotaEngine({ db, FieldValue, getPolicies }) {
       if (!iSnap.exists || iSnap.data().status !== "pending") return;
 
       const idem = iSnap.data();
+      if (idem.userId !== uid || idem.toolId !== toolId) return;
       const qRef = quotaRef(uid, idem.quotaDate || jakartaDateString());
       const qSnap = await tx.get(qRef);
       if (qSnap.exists) {

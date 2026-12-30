@@ -124,6 +124,7 @@ npm run typecheck             # TypeScript mobile
 ```
 
 Emulator Android memakai `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:3000`. Perangkat fisik memakai IP LAN komputer yang menjalankan API.
+Catatan: `apps/mobile/scripts/patch-lightningcss.js` berjalan otomatis lewat `postinstall` dan menjaga fallback LightningCSS pada Linux ARM64 setelah instalasi ulang dependency. Lihat `docs/REBUILD_AUDIT.md` dan `CHANGELOG.md` untuk status verifikasi lengkap.
 
 ## Build & deploy
 
@@ -143,17 +144,19 @@ Jangan push ke GitHub, hapus konten remote, atau deploy produksi tanpa otorisasi
 
 - Struktur monorepo, backend Express + Firebase Admin + engine kuota transaksi + 4 adapter penyedia + tes: **terimplementasi**.
 - Aplikasi Expo Router + alur onboarding/login + 5 kategori alat + profil/kuota/settings + cache offline: **terimplementasi**.
+
 ## Hasil verifikasi sesi ini
 
-- `npm run check`: `npm test` **26/26 lulus** (autentikasi, token kedaluwarsa, profil, settings, kuota WIB, transaksi bersamaan, idempotensi, refund kegagalan penyedia, rate limit, timeout, failover penyedia, error envelope) + `tsc --noEmit` mobile **lolos tanpa error**.
-- `npm run build:api`: **44 file JS lolos `node --check`**.
-- `npx expo export --platform android`: **berhasil**, bundle Hermes 7,2 MB (4068 modul).
+- `npm run check`: `npm test` **30/30 lulus** (autentikasi, token kedaluwarsa, profil, settings, kuota WIB, transaksi bersamaan, idempotensi, pemulihan reservasi stale, refund kegagalan penyedia, rate limit memori & Firestore, fallback store, timeout, failover penyedia, error envelope) + `tsc --noEmit` mobile **lolos tanpa error**.
+- `npm run build:api`: **45 file JS lolos `node --check`**.
+- `npx expo export --platform android --no-bytecode`: **berhasil**, bundle Android 5,3 MB (`entry-890b21e4ee9d3e04d6eee79b51b9f06b.js`).
 - Smoke test HTTP lokal: `/api/health` 200, endpoint terlindungi tanpa token 401, dengan token tanpa kredensial Firebase Admin 503 `FIREBASE_NOT_CONFIGURED`.
-- Lingkungan verifikasi memakai Node v24.16.0 (target produksi tetap Node 26 LTS sesuai direktif); npm memberi peringatan `EBADENGINE` karena hal ini.
+- Perbaikan permanen LightningCSS ARM64 diatur melalui `apps/mobile/scripts/patch-lightningcss.js` dengan hook `postinstall`.
+- Sinkronisasi ukuran gambar Remove Background (maksimal 3 MB sebelum base64) dan keamanan URL Media Downloader (pemeriksaan HTTPS & host terverifikasi) telah diterapkan penuh.
 
 ## Batasan yang tersisa
 
 - Verifikasi perangkat (Google Sign-In nyata, build APK Android, Firebase live) memerlukan `google-services.json`, OAuth Android terdaftar, dan kredensial Firebase Admin milik pemilik.
-- Integrasi live penyedia bergantung pada kredensial yang harus diisi pemilik. `AM_API_KEY` dan OAuth Android belum tersedia pada audit awal.
-- Rate limiter backend berbasis memori per instance; untuk perlindungan global lintas instance Vercel diperlukan store terpusat.
+- Integrasi live penyedia bergantung pada kredensial yang harus diisi pemilik (`AM_API_KEY`, dll.).
+- Rate limiter production memakai store Firestore `rate_limits` (fallback memori per instance bila Firestore gagal); verifikasi live dan kebijakan TTL `expireAt` memerlukan akses proyek Firestore milik pemilik.
 - Backup kode lama tersimpan di `E:\RillKU\DOCKKEY-LEGACY-BACKUP-20261222` (lihat [docs/REBUILD_AUDIT.md](docs/REBUILD_AUDIT.md)).

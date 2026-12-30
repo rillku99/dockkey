@@ -1,3 +1,4 @@
+import { getAuth } from "@react-native-firebase/auth";
 import { loadIdToken } from "./cache";
 import type {
   ApiEnvelope, MediaInfo, PresetResult, QuotaSnapshot, UserProfile, UserSettings, UsageLog
@@ -5,7 +6,7 @@ import type {
 
 const BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "") || "";
 const DEFAULT_TIMEOUT_MS = 30000;
-const LONG_TIMEOUT_MS = 180000;
+const LONG_TIMEOUT_MS = 210000;
 
 export class ApiError extends Error {
   constructor(message: string, public code?: string, public status?: number) {
@@ -38,6 +39,26 @@ function isAllowedBaseUrl(url: string): boolean {
   return __DEV__ && /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2|192\.168\.\d+\.\d+)(:\d+)?/i.test(url);
 }
 
+/** Memperoleh token aktif: prioritas refresh dari Firebase currentUser agar tidak kedaluwarsa setelah 1 jam. */
+async function resolveActiveToken(): Promise<string | null> {
+  try {
+    const currentUser = getAuth().currentUser;
+    if (currentUser) {
+      const refreshed = await currentUser.getIdToken(false);
+      if (refreshed) {
+        activeToken = refreshed;
+        return refreshed;
+      }
+    }
+  } catch {
+    // Jika gagal refresh dari SDK, fallback ke memori / SecureStore.
+  }
+  if (activeToken) return activeToken;
+  const stored = await loadIdToken();
+  if (stored) activeToken = stored;
+  return activeToken;
+}
+
 async function request<T>(
   path: string,
   options: { method?: string; body?: unknown; timeoutMs?: number; auth?: boolean } = {}
@@ -46,7 +67,7 @@ async function request<T>(
   if (!isAllowedBaseUrl(BASE_URL)) throw new ApiError("Koneksi API tidak aman.", "INSECURE_BASE_URL");
 
   const { method = "GET", body, timeoutMs = DEFAULT_TIMEOUT_MS, auth = true } = options;
-  const token = auth ? (activeToken ?? (await loadIdToken())) : null;
+  const token = auth ? await resolveActiveToken() : null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 

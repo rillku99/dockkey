@@ -66,7 +66,7 @@ export function createAlightMotionProvider(config) {
     }
 
     const url = new URL(action === "send" ? "/api/send-link" : "/api/verify-link", settings.amApiBaseUrl);
-    if (url.protocol !== "https:") {
+    if (url.protocol !== "https:" || url.username || url.password) {
       throw new AppError(503, "PROVIDER_ENDPOINT_NOT_CONFIGURED", "Konfigurasi layanan aktivasi tidak valid.");
     }
     const payload = action === "send" ? { email } : { email, magicLink };
@@ -80,6 +80,9 @@ export function createAlightMotionProvider(config) {
       body: JSON.stringify(payload)
     });
     if (!response.ok) throw mapFailure(response.status, response.json, settings.amApiKey);
+    if (!response.json || typeof response.json !== "object" || Array.isArray(response.json)) {
+      throw new AppError(502, "BAD_PROVIDER_RESPONSE", "Respons layanan aktivasi tidak valid.");
+    }
     return normalize(action, email, response.json, settings.amApiKey);
   };
 }

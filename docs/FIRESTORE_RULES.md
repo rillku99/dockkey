@@ -19,6 +19,7 @@ File aturan: `firestore.rules` di root repository.
 | `usage_logs/{logId}` | userId, toolId, usageAmount, status, requestId, createdAt | deny all |
 | `idempotency_keys/{uid_requestId}` | userId, toolId, requestId, status, quotaDate, result, createdAt | deny all |
 | `system_config/tool_quotas` | plan, timezone, tools | deny all |
+| `rate_limits/{windowStart_hash}` | count, windowStart, resetAtMs, expireAt | deny all (Admin SDK/rate limiter server) |
 
 ## Penerapan
 
@@ -34,3 +35,5 @@ Atau tempel isi `firestore.rules` ke Firebase Console > Firestore Database > Rul
 - Satu dokumen per UID per tanggal kalender Jakarta (`daily_quotas/{uid}_{YYYY-MM-DD}`), sehingga tidak perlu reset massal setiap tengah malam.
 - Perubahan kuota dilakukan dengan `db.runTransaction` pada `src/quota/engine.js`, dengan idempotency key untuk requestId yang sama.
 - Kegagalan penyedia internal memicu `refund` dalam transaksi yang sama dengan penghapusan idempotency key, lalu mencatat `usage_logs` dengan `usageAmount: 0` dan `status: "failed"`.
+- Rate limit production menggunakan store terpusat `rate_limits` melalui transaksi Firestore dengan fallback memori per instance bila store gagal.
+- Reservasi kuota yang tertunda lebih dari 10 menit dipulihkan otomatis beserta pengembalian kuota oleh engine.

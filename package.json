@@ -19,5 +19,8 @@
     "build:apk:preview": "npm run build:preview --workspace @dockkey/mobile",
     "build:apk:production": "npm run build:production --workspace @dockkey/mobile",
     "check": "npm run test && npm run typecheck"
+  },
+  "devDependencies": {
+    "@babel/core": "7.29.21"
   }
 }
